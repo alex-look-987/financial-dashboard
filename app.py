@@ -1,66 +1,66 @@
-import sys
-import pandas as pd
-from bokeh.io import curdoc
-from dashboard.themes import *
-from bokeh.themes import Theme
-from typing import Dict, Tuple
-from bokeh.layouts import column
-from bokeh.plotting import figure
-from bokeh.models import ColumnDataSource
-from dashboard.processing import process_data
-from dashboard.plots import candlestick_plot, subpanel_plot
+from __future__ import annotations
 
-STYLE = dark_theme
- 
-contract = str(sys.argv[1]).lower()
-timeframes = ["1min", "15mins", "1hour", "4hours", "1day", "1week", "1month"]
+import argparse
+import logging
+import signal
+from pathlib import Path
 
-xaxes: Dict[str, figure] = {}
-plots: Dict[str, Tuple[figure, ...]] = {}
-sources: Dict[str, Dict[str, ColumnDataSource]] = {}
-dfs: Dict[str, Tuple[pd.DataFrame, pd.DataFrame]] = {}
+from app.dash_app import create_dash_app
+from src.bootstrap import load_csv_bootstrap
+from src.demo_feed import DemoTickFeed
+from src.ib_stream import IBTickStream
+from src.market_store import MarketStore
 
-for tf in timeframes:
-    df_candle, overlay, subpanel = process_data(f"{contract}_{tf}.csv")
 
-    candlestick, candle, src_over = candlestick_plot(df_candle, overlay)
-    candlestick, p_rgb, src_rgb, p_avgr, src_avgr = subpanel_plot(candlestick, subpanel, ('rsi', 'atr'))
-    
-    plots[tf] = (candlestick, p_rgb, p_avgr)
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Plotly Dash OHLC streaming dashboard")
+    parser.add_argument("contract", nargs="?", default="EURUSD", help="Symbol/contract to display")
+    parser.add_argument("--source", choices=["demo", "ib"], default="demo", help="Market data source")
+    parser.add_argument("--host", default="127.0.0.1", help="IB Gateway/TWS host")
+    parser.add_argument("--tws-port", type=int, default=7496, help="IB Gateway/TWS socket port")
+    parser.add_argument("--client-id", type=int, default=126, help="IBAPI client id")
+    parser.add_argument("--dash-host", default="127.0.0.1", help="Dash HTTP host")
+    parser.add_argument("--dash-port", type=int, default=5000, help="Dash HTTP port")
+    parser.add_argument("--refresh-ms", type=int, default=500, help="Dashboard refresh interval")
+    parser.add_argument("--tick-type", default="MidPoint", choices=["MidPoint", "BidAsk"], help="IB tick type")
+    return parser.parse_args()
 
-    sources[tf] = {
-        "candle": candle, "overlay": src_over,
-        "rgb": src_rgb, "avgr": src_avgr,
-        }
-    
-    xaxes[tf] = p_avgr
-    dfs[tf] = (df_candle, overlay)
 
-def update():
-    try:
-        for tf in timeframes:
-            df_candle, overlay, subpanel = process_data(f"{contract}_{tf}.csv")
-            
-            dfs[tf] = (df_candle, overlay)
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    args = parse_args()
+    symbol = args.contract.upper()
+    root = Path(__file__).resolve().parent
+    store = MarketStore()
+    background_source = None
 
-            sources[tf]["candle"].data = df_candle
-            sources[tf]["overlay"].data = overlay
-            sources[tf]["rgb"].data = subpanel
-            sources[tf]["avgr"].data = subpanel
+    if args.source == "ib":
+        load_csv_bootstrap(store, symbol, root)
+        background_source = IBTickStream(
+            store=store,
+            symbols=[symbol],
+            host=args.host,
+            port=args.tws_port,
+            client_id=args.client_id,
+            tick_type=args.tick_type,
+        )
+        background_source.start()
+    else:
+        load_csv_bootstrap(store, symbol, root)
+        background_source = DemoTickFeed(store, symbol)
+        background_source.start()
 
-            p_avgr = xaxes[tf]
-            p_avgr.xaxis.major_label_overrides = {i: date.strftime('%d/%m/%Y %H:%M:%S') for i, date in enumerate(df_candle["date"])}
+    def shutdown(_sig, _frame):
+        if background_source is not None:
+            background_source.stop()
+        raise SystemExit(0)
 
-    except pd.errors.EmptyDataError:
-        pass
+    signal.signal(signal.SIGINT, shutdown)
+    signal.signal(signal.SIGTERM, shutdown)
 
-charts = [item for tf in timeframes for item in plots[tf]]
+    dash_app = create_dash_app(store, symbol, refresh_ms=args.refresh_ms)
+    dash_app.run(host=args.dash_host, port=args.dash_port, debug=False, use_reloader=False)
 
-layout = column(*charts, sizing_mode="stretch_both")
 
-curdoc().add_root(layout)
-
-curdoc().theme = Theme(json=STYLE)
-curdoc().title = contract.upper()
-
-curdoc().add_periodic_callback(update, 10)
+if __name__ == "__main__":
+    main()

@@ -2,5 +2,6 @@ __pycache__/
 
 *.csv
 
-**/*streaming_data*.py
+.venv/
+*.log
 **/*ibapi_utils*.py

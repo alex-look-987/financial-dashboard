@@ -1,4 +1,3 @@
-import numpy as np
 import pandas as pd
 from itertools import product
 
@@ -14,6 +13,13 @@ agg_funcs = {
     'pct_change': lambda s, w: pd.Series(s).pct_change()}
 
 def ma_computation(df: pd.DataFrame, func_name: str, feature: list, window: list):
+    """Add rolling indicator columns to an OHLC dataframe.
+
+    The dashboard uses this for SMA overlays, but the function remains generic
+    so more rolling aggregations can be added without changing the plotting
+    layer.
+    """
+    df = df.copy()
 
     for window, feature in product(window, feature):
         col_name = f'{feature}_{func_name}_{window}'

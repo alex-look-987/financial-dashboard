@@ -1,75 +1,56 @@
-# Financial Dashboard – Visualization Market Data OHLC
+# Financial Dashboard - Streaming OHLC
 
----
+## Overview
 
-## INTRODUCTION
+This dashboard visualizes real-time OHLC market data with Plotly Dash. It keeps the original Bokeh dashboard behavior: multi-timeframe candles, SMA overlays, RSI, ATR, hover, pan, zoom, reset, right-side axes, dark theme, and latest-bar following.
 
-**Project developed in Python**
+The live path no longer reads CSV files for visualization. CSV files are only used as optional demo/bootstrap data. During live use, Interactive Brokers tick data is normalized, aggregated into OHLC bars in memory, and rendered by Dash from that market store.
 
-Dashboard template to streaming real-time FX EURUSD OHLC market data from **Interactive Brokers (IBAPI)** for customizable applications.
+## Features
 
-This is a **demo version** and certain files or logic were intentionally excluded due to confidentiality agreements.
+- Tick-driven OHLC aggregation from IBAPI `reqTickByTickData`.
+- Historical IB bars are loaded once only to seed chart context.
+- Multi-timeframe dashboard: 1 min, 15 mins, 1 hour, 4 hours, 1 day, 1 week, 1 month.
+- Overlay indicators: SMA close windows 3, 5, 8.
+- Subpanels: RSI, RSI MA, ATR.
+- Local demo mode with one-time CSV bootstrap plus simulated ticks.
+- Local multi-contract launcher through `main.py`.
 
-The original project was developed to a private company of Algorithmic Trading.
+## Run
 
-> **NOTE:** You can find a demo from a localhost at example/dashboard_demo.html
+Install dependencies:
 
----
+```powershell
+python -m pip install -r requirements.txt
+```
 
-## RESUME
+Run demo mode:
 
-Flexible and scalable Dashboard-based architecture capable of real time market data visualization
+```powershell
+python app.py EURUSD --source demo --dash-port 5000
+```
 
-Both backend and frontend layers are intentionally modular, allowing the server to adapt to various market data providers, dashboard frameworks.
+Run with Interactive Brokers:
 
-This enables the solution to scale according to customer development.
+```powershell
+python app.py EURUSD --source ib --tws-port 7496 --client-id 126 --dash-port 5000
+```
 
-Suitable for different business or project requirements.
+Open:
 
----
+```text
+http://127.0.0.1:5000
+```
 
-## FUNCIONALITY
+## Architecture
 
-- Overlay SMA Close windows [3, 5, 8]m.
-- Subpanel: RSI, ATR.
-- Multi Time Frame
-- Multi Instrument (FX, Stocks, CMMDTY, etc.) (each window for every instrument)
-- Local Deploy
+```text
+IBAPI tick stream or demo tick source
+  -> normalized Tick
+  -> thread-safe MarketStore
+  -> OHLC aggregators for every timeframe
+  -> indicator computation
+  -> Plotly Dash figures
+```
 
----
-
-## Technology Stack (Replaceable)
-
-### Backend
-
-- IBAPI
-- TA
-- Pandas / NumPy
-
-## Frontend
-
-- Bokeh
-
-### Optional Integrations (Examples)
-
-- Polygon.io
-- Alpaca Markets
-- Crypto WebSocket feeds
-- Cloud Server
-- Dash
-- Ploty
-- Streamlit
-- Desktop Versions
-
-> **NOTE:** Both backend and frontend can be replaced or extended depending on customer needs. Also programming languages.
-
----
-
-## Possible Uses & Custom Modifications
-
-- Custom Technical Indicators
-- Portfolio Monitoring & Risk Tools
-- Market Analytics
-- News & Sentiment Feeds
-
----
+See [streaming.md](streaming.md) for the live data path and [development.md](development.md) for project commands.
